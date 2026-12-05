@@ -6,8 +6,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/). This pr
 
 ## [Unreleased]
 
+## [v2.10.47] (2026-12-05)
+
+Ports quality-gates/mutago v2.10.46.
+
 ### Fixed
-- Count a test binary killed with `signal: killed` as an error, not a kill. `go test` exits 1 for that crash, which previously inflated the mutation score.
+- Reject a zero `-count` or `-test.count` in `--test-flags` with exit 3 in every run that passes flags to `go test`, before any test execution. Before, only adaptive-timeout runs rejected it; other runs let `go test -count=0` run no tests and exit 0, so every mutant escaped and the run reported 0% with exit 0.
+- Count a test binary killed with `signal: killed` as an error, not a kill. `go test` exits 1 for that crash, which previously inflated the mutation score. The signal text stays in `--debug` output.
+- Run each `--per-test` profiling binary in its own package directory with a matching `PWD`, so tests that read `testdata/` or other package-relative paths record coverage when go-mutesting is invoked from outside the package or with `--test-recursive`.
+- Find changed lines for `--git-diff-lines` whatever the user's git config sets for `git diff` output (color, path prefixes, external diff, relative paths, textconv, quoted non-ASCII paths). Before, any of those settings made the run find no changed lines and exit 0 with an empty score instead of testing the change.
+- Correct the agentic `expression/remove` description and kill hint to describe replacing an operand of `&&` or `||` with `true` or `false`, including multi-line diffs, instead of telling the reader to assert a side effect.
+- Suppress diffs printed by the bundled custom exec scripts when `--no-diffs` is passed, by forwarding it as `MUTATE_NO_DIFFS`. Arbitrary custom exec output is not filtered.
+- Resolve `--coverage` profile paths against every module in a `go.work` workspace, so covered mutants are no longer reported as not covered and `--fail-on-escaped` exits 4 when one escapes.
+- Keep the indentation of a replaced statement in mutant diffs, so a closing brace no longer appears to move out of its block.
 
 ## [v2.10.46] (2026-11-23)
 
@@ -873,7 +884,8 @@ Replicates quality-gates/mutago v2.10.7 through v2.10.15 (lockstep catch-up from
 [v2.10.19]: https://github.com/jonbaldie/go-mutesting/compare/v2.10.18...v2.10.19
 [v2.10.20]: https://github.com/jonbaldie/go-mutesting/compare/v2.10.19...v2.10.20
 [v2.10.21]: https://github.com/jonbaldie/go-mutesting/compare/v2.10.20...v2.10.21
-[Unreleased]: https://github.com/jonbaldie/go-mutesting/compare/v2.10.46...HEAD
+[Unreleased]: https://github.com/jonbaldie/go-mutesting/compare/v2.10.47...HEAD
+[v2.10.47]: https://github.com/jonbaldie/go-mutesting/compare/v2.10.46...v2.10.47
 [v2.10.46]: https://github.com/jonbaldie/go-mutesting/compare/v2.10.45...v2.10.46
 [v2.10.45]: https://github.com/jonbaldie/go-mutesting/compare/v2.10.44...v2.10.45
 [v2.10.44]: https://github.com/jonbaldie/go-mutesting/compare/v2.10.43...v2.10.44

@@ -654,6 +654,48 @@ func TestMainExposesMutationChecksums(t *testing.T) {
 	assert.NotContains(t, blacklistedOut, "ESCAPED")
 }
 
+// TestMainNestedStatementDiffsPreserveIndentation covers a replaced statement
+// inside a nested block: the diff must keep its indentation, so the closing
+// brace does not appear to move out of the block.
+func TestMainNestedStatementDiffsPreserveIndentation(t *testing.T) {
+	root := t.TempDir()
+	writeFixtureFile(t, filepath.Join(root, "go.mod"), "module example.com/clamp\n\ngo 1.26.6\n")
+	writeFixtureFile(t, filepath.Join(root, "mutesting.yml"), "json_output: true\nenable_mutators:\n  - statement/return\n  - branch/if\n")
+	writeFixtureFile(t, filepath.Join(root, "clamp.go"), "package clamp\n\nfunc Clamp(v, lo, hi int) int {\n\tif v < lo {\n\t\treturn lo\n\t}\n\tif v > hi {\n\t\treturn hi\n\t}\n\treturn v\n}\n")
+	writeFixtureFile(t, filepath.Join(root, "clamp_test.go"), "package clamp\n\nimport \"testing\"\n\nfunc TestClampRaisesALowValue(t *testing.T) {\n\tif got := Clamp(-1, 0, 10); got != 0 {\n\t\tt.Errorf(\"Clamp(-1, 0, 10) = %d, want 0\", got)\n\t}\n}\n")
+
+	agenticReportPath := filepath.Join(root, "go-mutesting-agentic.json")
+	previousAgenticReportFileName := models.ReportAgenticJSONFileName
+	models.ReportAgenticJSONFileName = agenticReportPath
+	t.Cleanup(func() { models.ReportAgenticJSONFileName = previousAgenticReportFileName })
+
+	out := testMain(t, root, []string{"--workers", "1", "--exec-timeout", "30", "--logger-agentic-json", "--config", filepath.Join(root, "mutesting.yml"), "."}, returnOk, "mutation score")
+	assert.Contains(t, out, "ESCAPED")
+
+	data, err := os.ReadFile(agenticReportPath)
+	require.NoError(t, err)
+	var agentic struct {
+		Mutants []struct {
+			Mutator string `json:"mutator"`
+			Diff    string `json:"diff"`
+		} `json:"mutants"`
+	}
+	require.NoError(t, json.Unmarshal(data, &agentic))
+	diffs := make(map[string]string, len(agentic.Mutants))
+	for _, m := range agentic.Mutants {
+		diffs[m.Mutator] = m.Diff
+	}
+	require.Contains(t, diffs, "statement/return")
+	require.Contains(t, diffs, "branch/if")
+	assert.Contains(t, diffs["statement/return"], "-\t\treturn hi\n+\t\treturn 0\n")
+	assert.Contains(t, diffs["branch/if"], "-\t\treturn hi\n+\t\t_ = hi\n")
+	for name, diff := range diffs {
+		assert.NotContains(t, diff, "\n+}\n", "closing brace must not appear as an added line in %s diff: %q", name, diff)
+		assert.NotContains(t, diff, "\n+\treturn 0\n", name)
+		assert.NotContains(t, diff, "\n+\t_ = hi\n", name)
+	}
+}
+
 func TestMainReportsOriginalASTLines(t *testing.T) {
 	tmpDir := t.TempDir()
 	reportPath := tmpDir + "/line-position-report.json"
@@ -1158,8 +1200,20 @@ func TestMainAdaptiveTimeoutRejectsZeroTestCount(t *testing.T) {
 		"../../example",
 		[]string{"--coverage", "--timeout-coefficient", "1", "--test-flags=-count=0"},
 		returnError,
-		"adaptive timeout requires a positive test count",
+		"test count must be positive",
 	)
+}
+
+func TestMainRejectsZeroTestCount(t *testing.T) {
+	out := testMain(
+		t,
+		"../../example",
+		[]string{"--test-flags=-count=0"},
+		returnError,
+		"test count must be positive",
+	)
+	assert.NotContains(t, out, "adaptive")
+	assert.NotContains(t, out, "mutation score")
 }
 
 func TestMainFlagSwallowsTarget(t *testing.T) {
@@ -1435,6 +1489,105 @@ func TestMainPerTestHonoursBuildTags(t *testing.T) {
 	assert.NotContains(t, out, "ESCAPED")
 }
 
+func TestMainPerTestRunsInPackageDir(t *testing.T) {
+	// Per-test profiling binaries must run in their own package directory with
+	// a matching PWD, just like `go test`. Otherwise tests reading relative
+	// testdata/ fail before covering the target and weaker tests mask mutants.
+	t.Run("single package from parent dir", func(t *testing.T) {
+		root := t.TempDir()
+		require.NoError(t, os.MkdirAll(filepath.Join(root, "calc", "testdata"), 0o755))
+		writeFixtureFile(t, filepath.Join(root, "go.mod"), "module example.com/pkgdir\n\ngo 1.22\n")
+		writeFixtureFile(t, filepath.Join(root, "calc", "testdata", "want"), "6\n")
+		writeFixtureFile(t, filepath.Join(root, "calc", "calc.go"), "package calc\n\nfunc Double(x int) int {\n\treturn x * 2\n}\n")
+		writeFixtureFile(t, filepath.Join(root, "calc", "calc_test.go"), `package calc
+
+import (
+	"os"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+func TestDouble(t *testing.T) {
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pwd := os.Getenv("PWD"); pwd != "" && pwd != wd {
+		t.Fatalf("PWD = %q, want %q", pwd, wd)
+	}
+	want, err := os.ReadFile("testdata/want")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strconv.Itoa(Double(3)); got != strings.TrimSpace(string(want)) {
+		t.Fatalf("Double(3) = %s, want %s", got, want)
+	}
+}
+
+func TestDoubleRuns(t *testing.T) { _ = Double(1) }
+`)
+		for _, perTest := range []bool{false, true} {
+			t.Run(fmt.Sprintf("per-test=%t", perTest), func(t *testing.T) {
+				args := []string{"--workers", "1", "--exec-timeout", "30", "--coverage", "--min-msi", "100"}
+				if perTest {
+					args = append(args, "--per-test")
+				}
+				out := testMain(t, root, append(args, "./calc/"), returnOk, "mutation score")
+				assert.Contains(t, out, "KILLED")
+				assert.NotContains(t, out, "ESCAPED")
+			})
+		}
+	})
+
+	t.Run("recursive subpackages", func(t *testing.T) {
+		root := t.TempDir()
+		require.NoError(t, os.MkdirAll(filepath.Join(root, "rec", "sub", "testdata"), 0o755))
+		writeFixtureFile(t, filepath.Join(root, "go.mod"), "module example.com/pkgdirrec\n\ngo 1.22\n")
+		writeFixtureFile(t, filepath.Join(root, "rec", "rec.go"), "package rec\n\nfunc Double(x int) int {\n\treturn x * 2\n}\n")
+		writeFixtureFile(t, filepath.Join(root, "rec", "rec_test.go"), "package rec\n\nimport \"testing\"\n\nfunc TestTouch(t *testing.T) { _ = Double(1) }\n")
+		writeFixtureFile(t, filepath.Join(root, "rec", "sub", "testdata", "want"), "6\n")
+		writeFixtureFile(t, filepath.Join(root, "rec", "sub", "sub.go"), "package sub\n")
+		writeFixtureFile(t, filepath.Join(root, "rec", "sub", "sub_test.go"), `package sub
+
+import (
+	"os"
+	"strconv"
+	"strings"
+	"testing"
+
+	"example.com/pkgdirrec/rec"
+)
+
+func TestDouble(t *testing.T) {
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pwd := os.Getenv("PWD"); pwd != "" && pwd != wd {
+		t.Fatalf("PWD = %q, want %q", pwd, wd)
+	}
+	want, err := os.ReadFile("testdata/want")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strconv.Itoa(rec.Double(3)); got != strings.TrimSpace(string(want)) {
+		t.Fatalf("Double(3) = %s, want %s", got, want)
+	}
+}
+`)
+		out := testMain(
+			t,
+			root,
+			[]string{"--workers", "1", "--exec-timeout", "30", "--coverage", "--per-test", "--test-recursive", "--min-msi", "100", "./rec"},
+			returnOk,
+			"mutation score",
+		)
+		assert.Contains(t, out, "KILLED")
+		assert.NotContains(t, out, "ESCAPED")
+	})
+}
+
 func TestMainIgnoreSourceLinesFilterStatementMutationsByPosition(t *testing.T) {
 	root := t.TempDir()
 	writeFixtureFile(t, filepath.Join(root, "go.mod"), "module example.com/sourcefilter\n\ngo 1.22\n")
@@ -1551,6 +1704,35 @@ func TestMainNoDiffs(t *testing.T) {
 		returnOk,
 		"mutation score",
 	)
+}
+
+func TestMainNoDiffsReachesCustomExec(t *testing.T) {
+	// --no-diffs must be forwarded to a custom exec command as
+	// MUTATE_NO_DIFFS so the bundled scripts can suppress the diffs they
+	// print themselves. Arbitrary custom scripts may ignore the variable;
+	// go-mutesting cannot filter their output.
+	root, _ := adaptiveTimeoutFixture(t, "example.com/customnodiffs")
+	script := filepath.Join(root, "ok.sh")
+	log := filepath.Join(root, "script.log")
+	writeFixtureFile(t, script, "#!/bin/sh\nprintf '%s\\n' \"$MUTATE_NO_DIFFS\" >> \""+log+"\"\n")
+	require.NoError(t, os.Chmod(script, 0755))
+
+	out := testMain(t, root, []string{"--workers=1", "--exec-timeout=10", "--no-diffs", "--exec=" + script, "--config=mutesting.yml", "add.go"}, returnOk, "mutation score")
+	assert.NotContains(t, out, "--- add.go")
+	calls, err := os.ReadFile(log)
+	require.NoError(t, err, "custom script must run")
+	require.NotEmpty(t, calls)
+	for _, call := range strings.Split(strings.TrimSpace(string(calls)), "\n") {
+		assert.Equal(t, "true", call, "--no-diffs must reach the custom script as MUTATE_NO_DIFFS=true")
+	}
+
+	require.NoError(t, os.Remove(log))
+	testMain(t, root, []string{"--workers=1", "--exec-timeout=10", "--exec=" + script, "--config=mutesting.yml", "add.go"}, returnOk, "mutation score")
+	calls, err = os.ReadFile(log)
+	require.NoError(t, err)
+	for _, call := range strings.Split(strings.TrimSpace(string(calls)), "\n") {
+		assert.Equal(t, "false", call, "without --no-diffs the script must see MUTATE_NO_DIFFS=false")
+	}
 }
 
 func TestMainOutputStatuses(t *testing.T) {
@@ -2099,6 +2281,64 @@ func TestMainOutsideTargetModule(t *testing.T) {
 		t.Setenv("PWD", link)
 		testMain(t, link, []string{"--workers", "1", "--exec-timeout", "30", "--config", config, "./mod"}, returnOk, "(1 killed, 1 escaped, 0 errored, 0 not covered, 0 skipped, 2 total)")
 	})
+}
+
+// TestMainCoverageInGoWorkWorkspace covers a go.work workspace with a second
+// module: --coverage must classify mutants exactly as it does with the
+// workspace off, and --fail-on-escaped must exit 4 when one escapes.
+func TestMainCoverageInGoWorkWorkspace(t *testing.T) {
+	root := t.TempDir()
+	writeFixtureFile(t, filepath.Join(root, "go.mod"), "module example.com/repro\n\ngo 1.26.6\n")
+	limitsDir := filepath.Join(root, "limits")
+	require.NoError(t, os.MkdirAll(limitsDir, 0o755))
+	writeFixtureFile(t, filepath.Join(limitsDir, "limits.go"), `package limits
+
+// Clamp returns v limited to the range from lo to hi.
+func Clamp(v, lo, hi int) int {
+	if v < lo {
+		return lo
+	}
+	if v > hi {
+		return hi
+	}
+	return v
+}
+`)
+	writeFixtureFile(t, filepath.Join(limitsDir, "limits_test.go"), `package limits
+
+import "testing"
+
+func TestClampRaisesALowValue(t *testing.T) {
+	if got := Clamp(-1, 0, 10); got != 0 {
+		t.Errorf("Clamp(-1, 0, 10) = %d, want 0", got)
+	}
+}
+`)
+	toolsDir := filepath.Join(root, "tools")
+	require.NoError(t, os.MkdirAll(toolsDir, 0o755))
+	writeFixtureFile(t, filepath.Join(toolsDir, "go.mod"), "module example.com/repro/tools\n\ngo 1.26.6\n")
+	writeFixtureFile(t, filepath.Join(toolsDir, "tools.go"), "package tools\n")
+	writeFixtureFile(t, filepath.Join(root, "go.work"), "go 1.26.6\n\nuse (\n\t.\n\t./tools\n)\n")
+
+	common := []string{"--coverage", "--fail-on-escaped", "--workers", "1", "--exec-timeout", "30", "./limits"}
+	workspaceOut := testMain(t, root, common, returnMsiThresholdNotMet, "ESCAPED")
+	assert.Contains(t, workspaceOut, "KILLED")
+	assert.Contains(t, workspaceOut, "mutation score")
+
+	t.Setenv("GOWORK", "off")
+	noWorkspaceOut := testMain(t, root, common, returnMsiThresholdNotMet, "ESCAPED")
+	assert.Contains(t, noWorkspaceOut, "KILLED")
+
+	scoreLine := func(out string) string {
+		for _, line := range strings.Split(out, "\n") {
+			if strings.Contains(line, "The mutation score is") {
+				return line
+			}
+		}
+		return ""
+	}
+	assert.NotEmpty(t, scoreLine(workspaceOut))
+	assert.Equal(t, scoreLine(noWorkspaceOut), scoreLine(workspaceOut), "workspace and GOWORK=off must classify mutants identically")
 }
 
 // TestMainTargetOutsideAnyModuleIsToolError covers #287: when no module holds

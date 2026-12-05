@@ -25,7 +25,11 @@ func (identityToolchain) CompileTestBinary(pkg, _, output string) *exec.Cmd {
 	return exec.Command("sh", "-c", `printf '%s' "$1" > "$2"`, "compile", pkg, output)
 }
 
-func (tc identityToolchain) RunTest(binary, name, profile string) *exec.Cmd {
+func (identityToolchain) PackageDir(string) *exec.Cmd {
+	return exec.Command("echo", os.TempDir())
+}
+
+func (tc identityToolchain) RunTest(binary, _, name, profile string) *exec.Cmd {
 	const run = `owner=$(cat "$1") || exit 1
 hit=0
 if [ "$owner" = "$2" ]; then hit=1; fi
@@ -60,7 +64,7 @@ func checkToolchain(t *testing.T, root string) {
 	}
 	for _, test := range []struct{ name, hit string }{{"TestFirst", "1"}, {"TestSecond", "0"}} {
 		profile := filepath.Join(dir, test.name)
-		if out, err := tc.RunTest(binary, test.name, profile).CombinedOutput(); err != nil {
+		if out, err := tc.RunTest(binary, dir, test.name, profile).CombinedOutput(); err != nil {
 			t.Fatalf("probe setup: run control: %v: %s", err, out)
 		}
 		data, err := os.ReadFile(profile)
