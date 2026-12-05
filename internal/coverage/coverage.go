@@ -32,6 +32,11 @@ type Profile struct {
 // using modulePath to strip the module prefix from each entry, leaving relative
 // paths that can be matched against absolute file paths.
 //
+// modulePath may hold several newline-separated module paths, as `go list -m`
+// prints one line per module in a go.work workspace (#352). An entry is
+// stripped by the longest matching module path, so entries from any workspace
+// module resolve against the module that owns them.
+//
 // Example: with modulePath="github.com/acme/app", the profile entry
 // "github.com/acme/app/pkg/foo.go:5.1,10.3 2 1" becomes key "pkg/foo.go".
 func ParseProfile(path, modulePath string) (*Profile, error) {
@@ -42,19 +47,31 @@ func ParseProfile(path, modulePath string) (*Profile, error) {
 	defer f.Close()
 
 	p := &Profile{coveredRanges: make(map[string][]lineRange)}
-	prefix := modulePath + "/"
+	prefixes := modulePrefixes(modulePath)
 	scanner := bufio.NewScanner(f)
 	for scanner.Scan() {
 		line := scanner.Text()
 		if strings.HasPrefix(line, "mode:") {
 			continue
 		}
-		if err := p.parseLine(line, prefix); err != nil {
+		if err := p.parseLine(line, prefixes); err != nil {
 			return nil, fmt.Errorf("coverage parse %q: %w", line, err)
 		}
 	}
 	p.coalesceRanges()
 	return p, scanner.Err()
+}
+
+// modulePrefixes turns a module path argument into the "/"-suffixed
+// prefixes that profile entries may carry, one per non-empty line.
+func modulePrefixes(modulePath string) []string {
+	var prefixes []string
+	for _, line := range strings.Split(modulePath, "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			prefixes = append(prefixes, line+"/")
+		}
+	}
+	return prefixes
 }
 
 type pathResolver[V any] struct {
@@ -109,15 +126,15 @@ func (p *Profile) IsLineCoveredAnywhere(line int) bool {
 	return false
 }
 
-// parseLine parses one data line from a coverage profile and strips modulePfx
-// from the file name before storing coverage data.
+// parseLine parses one data line from a coverage profile and strips the
+// matching module prefix from the file name before storing coverage data.
 // Format: file:startLine.startCol,endLine.endCol stmtCount hitCount
-func (p *Profile) parseLine(line, modulePfx string) error {
+func (p *Profile) parseLine(line string, modulePfxs []string) error {
 	colonIdx := strings.LastIndex(line, ":")
 	if colonIdx < 0 {
 		return nil
 	}
-	relFile := relativeCoverageFile(line[:colonIdx], modulePfx)
+	relFile := relativeCoverageFile(line[:colonIdx], modulePfxs)
 
 	fields := strings.Fields(line[colonIdx+1:])
 	if len(fields) != 3 {
@@ -141,13 +158,18 @@ func (p *Profile) parseLine(line, modulePfx string) error {
 	return nil
 }
 
-// relativeCoverageFile strips modulePfx from a coverage file path, falling back
-// to the raw path when the prefix is absent, and normalises separators.
-func relativeCoverageFile(rawFile, modulePfx string) string {
-	relFile := strings.TrimPrefix(rawFile, modulePfx)
-	if relFile == rawFile {
-		// Module prefix not present — use the raw path as-is.
-		relFile = rawFile
+// relativeCoverageFile strips the longest matching module prefix from a
+// coverage file path, falling back to the raw path when no prefix matches,
+// and normalises separators. The shortest remainder wins, so a nested
+// module path beats a shorter module path that prefixes it as a string.
+func relativeCoverageFile(rawFile string, modulePfxs []string) string {
+	relFile := rawFile
+	for _, prefix := range modulePfxs {
+		if strings.HasPrefix(rawFile, prefix) {
+			if stripped := strings.TrimPrefix(rawFile, prefix); len(stripped) < len(relFile) {
+				relFile = stripped
+			}
+		}
 	}
 	return filepath.ToSlash(relFile)
 }
@@ -289,12 +311,14 @@ type Toolchain interface {
 	ListTests(pkgPath string) *exec.Cmd
 	// ListPackages lists the import paths matching pattern.
 	ListPackages(pattern string) *exec.Cmd
+	// PackageDir resolves the filesystem directory of pkgPath.
+	PackageDir(pkgPath string) *exec.Cmd
 	// CompileTestBinary writes pkgPath's test binary to binaryPath,
 	// instrumented for -coverpkg=coverPkg.
 	CompileTestBinary(pkgPath, coverPkg, binaryPath string) *exec.Cmd
-	// RunTest runs testName from binaryPath, writing its coverage profile
-	// to profilePath.
-	RunTest(binaryPath, testName, profilePath string) *exec.Cmd
+	// RunTest runs testName from binaryPath in pkgDir, writing its coverage
+	// profile to profilePath.
+	RunTest(binaryPath, pkgDir, testName, profilePath string) *exec.Cmd
 }
 
 // CountTests returns the number of test functions (Test*, Fuzz*)
@@ -330,9 +354,11 @@ func isTestFuncName(name string) bool {
 		strings.HasPrefix(name, "Fuzz")
 }
 
-// TestPackage names one package and the runnable top-level tests it declares.
+// TestPackage names one package, its directory, and the runnable top-level
+// tests it declares.
 type TestPackage struct {
 	ImportPath string
+	Dir        string
 	Tests      []string
 }
 
@@ -355,10 +381,26 @@ func ListTestPackages(tc Toolchain, pkgPath string, recursive bool) ([]TestPacka
 			return nil, err
 		}
 		if len(names) > 0 {
-			pkgs = append(pkgs, TestPackage{ImportPath: path, Tests: names})
+			dir, err := packageDir(tc, path)
+			if err != nil {
+				return nil, err
+			}
+			pkgs = append(pkgs, TestPackage{ImportPath: path, Dir: dir, Tests: names})
 		}
 	}
 	return pkgs, nil
+}
+
+func packageDir(tc Toolchain, pkgPath string) (string, error) {
+	out, err := tc.PackageDir(pkgPath).Output()
+	if err != nil {
+		return "", runError(tc, err)
+	}
+	dir := strings.TrimSpace(string(out))
+	if dir == "" {
+		return "", fmt.Errorf("package directory for %q is empty", pkgPath)
+	}
+	return dir, nil
 }
 
 func listPackages(tc Toolchain, pattern string) ([]string, error) {
@@ -406,7 +448,11 @@ func BuildPerTestProfileForPackages(tc Toolchain, pkgPath string, pkgs []TestPac
 	if len(pkgs) == 0 {
 		return nil, nil
 	}
-	buildDir, err := os.MkdirTemp(tmpDir, "per-test-")
+	absTmpDir, err := filepath.Abs(tmpDir)
+	if err != nil {
+		return nil, err
+	}
+	buildDir, err := os.MkdirTemp(absTmpDir, "per-test-")
 	if err != nil {
 		return nil, err
 	}
@@ -419,7 +465,7 @@ func BuildPerTestProfileForPackages(tc Toolchain, pkgPath string, pkgs []TestPac
 			return nil, err
 		}
 		for _, name := range pkg.Tests {
-			batch.jobs = append(batch.jobs, perTestJob{name: name, binaryPath: binaryPath})
+			batch.jobs = append(batch.jobs, perTestJob{name: name, binaryPath: binaryPath, dir: pkg.Dir})
 		}
 	}
 	if workers <= 0 {
@@ -445,6 +491,7 @@ func runError(tc Toolchain, err error) error {
 type perTestJob struct {
 	name       string
 	binaryPath string
+	dir        string
 }
 
 // A result is either a readable profile or a failure to obtain one.
@@ -521,7 +568,7 @@ func runPerTestWorker(tc Toolchain, jobs <-chan perTestJob, results chan<- perTe
 		_ = os.MkdirAll(profDir, 0755)
 		profPath := filepath.Join(profDir, "coverage.out")
 
-		_ = tc.RunTest(job.binaryPath, job.name, profPath).Run() // test failures are expected; we only care about coverage
+		_ = tc.RunTest(job.binaryPath, job.dir, job.name, profPath).Run() // test failures are expected; we only care about coverage
 
 		prof, err := parsePerTestProfile(profPath, modulePath)
 		if err != nil {

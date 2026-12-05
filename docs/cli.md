@@ -29,7 +29,7 @@ You can run go-mutesting from outside the targets' module, such as from a parent
 | `--dry-run` | Count mutations per file and mutator without generating files or running tests; prints a summary table and exits 0. The count uses the same scope as a real run (`--git-diff-lines`, `--blacklist`, duplicate edits, and `--run-mutant-id`) and does not apply coverage |
 | `--no-exec` | Generate-only: write each mutant's source to the temp dir (keep it with `--do-not-remove-tmp-folder`) without running tests. Prints no summary, writes no reports, does not update the baseline, and skips quality gates; exits 0 unless a tool error occurs |
 | `--noop` | No-op (backward compatibility). The baseline pre-flight check — run the suite once unmutated, exit with a tool error if it fails — is now always on by default. Skipped under `--coverage`, `--no-exec`, `--dry-run`, or a custom `--exec` |
-| `--no-diffs` | Suppress diff output for all mutation results (useful in CI where diffs are noisy and the JSON report is consumed instead) |
+| `--no-diffs` | Suppress diff output for all mutation results (useful in CI where diffs are noisy and the JSON report is consumed instead). With `--exec`, go-mutesting forwards it to the custom command as `MUTATE_NO_DIFFS`; the bundled scripts under `scripts/exec` suppress the diffs they print, but arbitrary custom exec output is not filtered |
 | `--output-statuses` | Show only listed result statuses in the terminal: `k`=killed `e`=escaped `s`=skipped `n`=not-covered `x`=errored (e.g. `--output-statuses=ke`). Does not affect JSON reports. Overrides `--quiet` when set. |
 | `--quiet` | Suppress killed/skipped lines; show only escaped mutants and summary (equivalent to `--output-statuses=e`) |
 | `--verbose` | Print full test output for each mutation |
@@ -58,7 +58,7 @@ MSI is killed mutants divided by all mutants. Skipped and errored mutants count 
 | :--- | :---------- |
 | `--coverage` | Run `go test -coverprofile` first; stop with exit 3 if it fails, otherwise skip test execution for uncovered lines and exclude them from covered-MSI |
 | `--per-test` | Build a per-test coverage map and run only the tests that cover each mutation. Best for packages with slow tests. Pairs well with `--coverage`. With `--test-recursive`, the map also covers subpackage tests. If any test's coverage profile is missing or unreadable, go-mutesting runs the full suite instead. With `--exec`, warns and is ignored. |
-| `--test-flags` | Extra flags passed to every `go test` call (e.g. `--test-flags=-short`). Use the `=` form for values starting with a dash. Adaptive timeout preserves a positive `-count=N`, adds `-count=1` when absent, and rejects `-count=0`. With `--exec --coverage`, flags still apply to coverage preparation, never to custom command arguments. Without coverage, unused flags produce a warning. |
+| `--test-flags` | Extra flags passed to every `go test` call (e.g. `--test-flags=-short`). Use the `=` form for values starting with a dash. A zero `-count`/`-test.count` is rejected with exit 3 in every run that passes flags to `go test`, before any test execution. Adaptive timeout preserves a positive `-count=N` and adds `-count=1` when absent. With `--exec --coverage`, flags still apply to coverage preparation, never to custom command arguments. Without coverage, unused flags produce a warning. |
 
 Custom-runner option warnings go to stderr once per run, even without `--verbose`, and do not alter structured reports. `--dry-run` and `--no-exec` do not prepare coverage, run scripts, or emit these execution-option warnings.
 
@@ -82,7 +82,7 @@ Mutant test runs also pass `-failfast`. One failing test is enough to kill a mut
 
 `--per-test` builds its map the same way. Listing packages and tests gets only your build flags (`-tags`, `-race`, `-gcflags`, `-ldflags`, `-mod`, and so on), so tests behind a build tag are mapped. The coverage test binary is compiled with all of your flags, and each test runs with your runner flags (`-short`, `-count`, `-v`, ...) in `-test.*` form. Flags may be written `-name`, `--name`, or `-name=value`.
 
-If a generated mutant does not compile, it is skipped rather than counted as killed by a test.
+If a generated mutant does not compile, it is skipped rather than counted as killed by a test. A test binary killed by a signal (`signal: killed` from `go test`, exit 1) is an error, not a kill or an escape. `--debug` still prints that output so the crash can be diagnosed. A genuine test failure is still a kill, and `[build failed]` or `[setup failed]` is still a skip.
 
 ## Filtering
 
