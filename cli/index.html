@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.1">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -932,7 +932,7 @@
 </tr>
 <tr>
 <td style="text-align: left;"><code>--no-diffs</code></td>
-<td style="text-align: left;">Suppress diff output for all mutation results (useful in CI where diffs are noisy and the JSON report is consumed instead)</td>
+<td style="text-align: left;">Suppress diff output for all mutation results (useful in CI where diffs are noisy and the JSON report is consumed instead). With <code>--exec</code>, go-mutesting forwards it to the custom command as <code>MUTATE_NO_DIFFS</code>; the bundled scripts under <code>scripts/exec</code> suppress the diffs they print, but arbitrary custom exec output is not filtered</td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>--output-statuses</code></td>
@@ -1028,7 +1028,7 @@
 </tr>
 <tr>
 <td style="text-align: left;"><code>--test-flags</code></td>
-<td style="text-align: left;">Extra flags passed to every <code>go test</code> call (e.g. <code>--test-flags=-short</code>). Use the <code>=</code> form for values starting with a dash. Adaptive timeout preserves a positive <code>-count=N</code>, adds <code>-count=1</code> when absent, and rejects <code>-count=0</code>. With <code>--exec --coverage</code>, flags still apply to coverage preparation, never to custom command arguments. Without coverage, unused flags produce a warning.</td>
+<td style="text-align: left;">Extra flags passed to every <code>go test</code> call (e.g. <code>--test-flags=-short</code>). Use the <code>=</code> form for values starting with a dash. A zero <code>-count</code>/<code>-test.count</code> is rejected with exit 3 in every run that passes flags to <code>go test</code>, before any test execution. Adaptive timeout preserves a positive <code>-count=N</code> and adds <code>-count=1</code> when absent. With <code>--exec --coverage</code>, flags still apply to coverage preparation, never to custom command arguments. Without coverage, unused flags produce a warning.</td>
 </tr>
 </tbody>
 </table>
@@ -1043,7 +1043,7 @@
 <p>With <code>--test-recursive</code>, every run targets <code>&lt;package&gt;/...</code>, so the baseline and coverage runs cover the same tests as the mutant runs. The coverage run also passes <code>-coverpkg=&lt;package&gt;</code>, so tests in subpackages count towards the package's coverage.</p>
 <p>Mutant test runs also pass <code>-failfast</code>. One failing test is enough to kill a mutant, so <code>go test</code> starts no new tests after the first failure. Pass <code>--test-flags=-failfast=false</code> to run the whole suite for every mutant; your flag wins and no duplicate is added.</p>
 <p><code>--per-test</code> builds its map the same way. Listing packages and tests gets only your build flags (<code>-tags</code>, <code>-race</code>, <code>-gcflags</code>, <code>-ldflags</code>, <code>-mod</code>, and so on), so tests behind a build tag are mapped. The coverage test binary is compiled with all of your flags, and each test runs with your runner flags (<code>-short</code>, <code>-count</code>, <code>-v</code>, ...) in <code>-test.*</code> form. Flags may be written <code>-name</code>, <code>--name</code>, or <code>-name=value</code>.</p>
-<p>If a generated mutant does not compile, it is skipped rather than counted as killed by a test.</p>
+<p>If a generated mutant does not compile, it is skipped rather than counted as killed by a test. A test binary killed by a signal (<code>signal: killed</code> from <code>go test</code>, exit 1) is an error, not a kill or an escape. <code>--debug</code> still prints that output so the crash can be diagnosed. A genuine test failure is still a kill, and <code>[build failed]</code> or <code>[setup failed]</code> is still a skip.</p>
 <h2 id="filtering">Filtering<a class="headerlink" href="#filtering" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
