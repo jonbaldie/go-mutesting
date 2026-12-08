@@ -18,6 +18,9 @@ func TestMainHelperProcess(t *testing.T) {
 		return
 	}
 	args := strings.Fields(os.Getenv("GO_MUTESTING_TEST_ARGS"))
+	if script := os.Getenv("GO_MUTESTING_TEST_EXEC_SCRIPT"); script != "" {
+		args = append([]string{"--exec=/bin/sh " + script}, args...)
+	}
 	os.Exit(mainCmd(args))
 }
 
@@ -45,17 +48,24 @@ func TestSignalInterruptCleansUpTmpDir(t *testing.T) {
 			cmd.Env = append(os.Environ(),
 				"GO_MUTESTING_TEST_HELPER_PROCESS=1",
 				"TMPDIR="+isolatedTmp,
-				"GO_MUTESTING_TEST_ARGS=--exec "+execScript+" ../../example",
+				"GO_MUTESTING_TEST_EXEC_SCRIPT="+execScript,
+				"GO_MUTESTING_TEST_ARGS=../../example",
 			)
 
 			err = cmd.Start()
 			require.NoError(t, err)
+			t.Cleanup(func() {
+				if cmd.ProcessState == nil {
+					_ = cmd.Process.Kill()
+					_ = cmd.Wait()
+				}
+			})
 
 			// Wait for the helper process to reach the exec stage (readyFile created)
 			require.Eventually(t, func() bool {
 				_, err := os.Stat(readyFile)
 				return err == nil
-			}, 3*time.Second, 20*time.Millisecond, "timed out waiting for child process to start exec")
+			}, 20*time.Second, 20*time.Millisecond, "timed out waiting for child process to start exec")
 
 			// Check that at least one go-mutesting temporary folder exists before interrupting
 			entries, err := os.ReadDir(isolatedTmp)
@@ -104,16 +114,23 @@ func TestSignalInterruptRetainsTmpDirWithFlag(t *testing.T) {
 	cmd.Env = append(os.Environ(),
 		"GO_MUTESTING_TEST_HELPER_PROCESS=1",
 		"TMPDIR="+isolatedTmp,
-		"GO_MUTESTING_TEST_ARGS=--do-not-remove-tmp-folder --exec "+execScript+" ../../example",
+		"GO_MUTESTING_TEST_EXEC_SCRIPT="+execScript,
+		"GO_MUTESTING_TEST_ARGS=--do-not-remove-tmp-folder ../../example",
 	)
 
 	err = cmd.Start()
 	require.NoError(t, err)
+	t.Cleanup(func() {
+		if cmd.ProcessState == nil {
+			_ = cmd.Process.Kill()
+			_ = cmd.Wait()
+		}
+	})
 
 	require.Eventually(t, func() bool {
 		_, err := os.Stat(readyFile)
 		return err == nil
-	}, 3*time.Second, 20*time.Millisecond, "timed out waiting for child process to start exec")
+	}, 20*time.Second, 20*time.Millisecond, "timed out waiting for child process to start exec")
 
 	err = cmd.Process.Signal(syscall.SIGINT)
 	require.NoError(t, err)

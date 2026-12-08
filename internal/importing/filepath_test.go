@@ -2,11 +2,14 @@ package importing
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/jonbaldie/go-mutesting/v2/internal/models"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestFilesOfArgs(t *testing.T) {
@@ -153,6 +156,42 @@ func TestFilesWithBuildTagsOnlyDoesNotSkipUntestedFiles(t *testing.T) {
 
 	got := FilesOfArgs([]string{"./filepathfixtures"}, opts)
 	assert.Equal(t, []string{"filepathfixtures/first.go", "filepathfixtures/second.go"}, got)
+}
+
+func toSlashSlice(paths []string) []string {
+	if paths == nil {
+		return nil
+	}
+	out := make([]string, len(paths))
+	for i, p := range paths {
+		out[i] = filepath.ToSlash(p)
+	}
+	return out
+}
+
+func TestRecursivePatternModuleBoundaries(t *testing.T) {
+	t.Chdir(t.TempDir())
+	for _, dir := range []string{"nested", "dirnamed/go.mod", "testdata"} {
+		require.NoError(t, os.MkdirAll(dir, 0o755))
+	}
+	require.NoError(t, os.WriteFile("nested/go.mod", []byte("module example.com/nested\n"), 0o644))
+	for _, file := range []string{"nested/n.go", "dirnamed/d.go", "testdata/t.go"} {
+		require.NoError(t, os.WriteFile(file, []byte("package p\n"), 0o644))
+	}
+
+	for _, test := range []struct {
+		go111module string
+		pattern     string
+		expect      []string
+	}{
+		{"", "./...", []string{"dirnamed/d.go"}},
+		{"", "./nested/...", []string{"nested/n.go"}},
+		{"off", "./...", []string{"dirnamed/d.go", "nested/n.go"}},
+	} {
+		t.Setenv("GO111MODULE", test.go111module)
+		got := toSlashSlice(FilesOfArgs([]string{test.pattern}, &models.Options{}))
+		assert.Equal(t, test.expect, got, "GO111MODULE=%q %s", test.go111module, test.pattern)
+	}
 }
 
 func TestFilesWithExcludedDirs(t *testing.T) {
