@@ -871,6 +871,7 @@
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>go-mutesting [flags] &lt;pkg|file|dir&gt; ...
 </code></pre></div>
 <p>Targets can be Go source files, directories, or import paths. The <code>...</code> wildcard searches recursively. Test files (<code>_test.go</code>) are excluded automatically.</p>
+<p>As with <code>go list</code>, a recursive directory pattern such as <code>./...</code> stops at any subdirectory that has its own <code>go.mod</code>, even if <code>go.work</code> lists that module. To mutate a workspace module as well, name it: <code>go-mutesting ./... ./tools/...</code>. In a repository with a <code>go.work</code> file but no root <code>go.mod</code>, name each module, because <code>./...</code> matches nothing.</p>
 <p>You can run go-mutesting from outside the targets' module, such as from a parent directory or from another module. It runs <code>go</code> in the targets' module, so the result matches a run from inside it. Targets that span more than one module, or are not in a module, are a tool error (exit 3); run go-mutesting once per module. This check is skipped when a <code>go.work</code> workspace is in use, and when a custom <code>--exec</code> runs the tests.</p>
 <h2 id="core-flags">Core flags<a class="headerlink" href="#core-flags" title="Permanent link">&para;</a></h2>
 <table>
@@ -890,7 +891,7 @@
 <tr>
 <td style="text-align: left;"><code>--exec-timeout</code></td>
 <td style="text-align: left;"><code>10</code></td>
-<td style="text-align: left;">Seconds to wait before killing the test process</td>
+<td style="text-align: left;">Seconds to wait before killing the test process. On Unix, this also kills a custom runner's process group. Output pipes may take up to one more second to close.</td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>--timeout-coefficient</code></td>
@@ -1043,7 +1044,7 @@
 <p>With <code>--test-recursive</code>, every run targets <code>&lt;package&gt;/...</code>, so the baseline and coverage runs cover the same tests as the mutant runs. The coverage run also passes <code>-coverpkg=&lt;package&gt;</code>, so tests in subpackages count towards the package's coverage.</p>
 <p>Mutant test runs also pass <code>-failfast</code>. One failing test is enough to kill a mutant, so <code>go test</code> starts no new tests after the first failure. Pass <code>--test-flags=-failfast=false</code> to run the whole suite for every mutant; your flag wins and no duplicate is added.</p>
 <p><code>--per-test</code> builds its map the same way. Listing packages and tests gets only your build flags (<code>-tags</code>, <code>-race</code>, <code>-gcflags</code>, <code>-ldflags</code>, <code>-mod</code>, and so on), so tests behind a build tag are mapped. The coverage test binary is compiled with all of your flags, and each test runs with your runner flags (<code>-short</code>, <code>-count</code>, <code>-v</code>, ...) in <code>-test.*</code> form. Flags may be written <code>-name</code>, <code>--name</code>, or <code>-name=value</code>.</p>
-<p>If a generated mutant does not compile, it is skipped rather than counted as killed by a test. A test binary killed by a signal (<code>signal: killed</code> from <code>go test</code>, exit 1) is an error, not a kill or an escape. <code>--debug</code> still prints that output so the crash can be diagnosed. A genuine test failure is still a kill, and <code>[build failed]</code> or <code>[setup failed]</code> is still a skip.</p>
+<p>A reported test failure counts as a kill, even when its diagnostic mentions <code>signal: killed</code>. If <code>go test</code> exits 1 and prints <code>signal: killed</code> without a reported test failure, the mutant counts as an error. Use <code>--debug</code> to see the test output. A package build or setup failure still counts as a skip.</p>
 <h2 id="filtering">Filtering<a class="headerlink" href="#filtering" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
