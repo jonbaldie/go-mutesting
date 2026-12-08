@@ -38,6 +38,7 @@ func TestRunnerOutcomes(t *testing.T) {
 	}{
 		{"builtin pass escapes", false, 0, "ok", models.OutcomeEscaped},
 		{"builtin test failure kills", false, 1, "FAIL test", models.OutcomeKilled},
+		{"builtin failure mentioning signal kills", false, 1, "--- FAIL: TestAdd\ndiagnostic: signal: killed", models.OutcomeKilled},
 		{"builtin signal kill errors", false, 1, "signal: killed", models.OutcomeErrored},
 		{"builtin build failure skips", false, 1, "FAIL [build failed]", models.OutcomeSkipped},
 		{"builtin setup failure skips", false, 1, "FAIL [setup failed]", models.OutcomeSkipped},

@@ -11,11 +11,12 @@ description: Verify source preservation when a bundled custom exec finishes, is 
 
 ## Coverage and sync
 
-Last matched against commit `8df20e1d4be438203689f540acf6138d7d8fb89c`:
+The source-preservation model was last matched at the sync point below. Recheck the working-tree diff, including the runner helpers added since that point:
 
 | Code | What to match to the model |
 | --- | --- |
 | `internal/engine/engine.go`: `RunResolved`, `validateAndInitRun`, `initRun`, `mutateAll`, `queueMutation`, `startExecutionPool`, `executionPool.submit`, `executionPool.stop`, `runExecJob`, `runCustomExec` | Passing the run context to each custom exec, applying its timeout, starting the process, waiting, and returning. |
+| `internal/engine/runnerproc.go`, `internal/engine/procgroup_unix.go`: `startRunner`, `useOwnProcessGroup`, `killProcessGroup` | Running the script and its child in the same process group and killing that group on cancellation. |
 | `internal/engine/mode.go`: `newMutantSink`, `executeSink.admit` | Sending each mutation to the worker queue. |
 | `internal/engine/runner.go`: `resolveRunner`, `executeRunner` | Selecting and invoking the custom command and limiting a run to one custom worker. |
 | `cmd/go-mutesting/main.go`: `runMutationTesting` | Interrupt and termination cancel the engine's context. |
@@ -25,7 +26,7 @@ From the repo root, inspect changes since the sync commit, including uncommitted
 
 ```sh
 baseline=8df20e1d4be438203689f540acf6138d7d8fb89c
-git diff "$baseline" -- internal/engine/engine.go internal/engine/mode.go internal/engine/runner.go cmd/go-mutesting/main.go scripts/exec/test-mutated-package.sh scripts/exec/test-current-directory.sh scripts/exec/overlay.sh
+git diff "$baseline" -- internal/engine/engine.go internal/engine/runnerproc.go internal/engine/procgroup_unix.go internal/engine/mode.go internal/engine/runner.go cmd/go-mutesting/main.go scripts/exec/test-mutated-package.sh scripts/exec/test-current-directory.sh scripts/exec/overlay.sh
 ```
 
 Read every changed covered function and compare its actual operations and ordering with `CustomExec.tla`, its configurations, and `probe_test.go`. If the scripts differ, check a model for each implementation. Update the model and probe for intended changes, including intermediate states where the real code can be interrupted. Move the sync commit forward only after confirming the verification describes the covered code at the new commit; keep checking the working-tree diff too. If the old commit is unavailable, inspect all covered code instead.
@@ -48,6 +49,6 @@ For a failure, replay the path against the covered code and inspect the named pr
 
 ## Boundaries
 
-The model starts when one bundled script is preparing its test. `resolveRunner` limits a run with a custom command to one worker. The model explores cancellation before or after starting the test, killing the script, test completion, script exit, and `runCustomExec` return. It permits the child to finish after its parent is killed. The real probe invokes `runCustomExec` directly and checks the source and overlay while the child is running, then lets the child finish before checking the source again. Worker admission, cancellation before execution, and runner selection are checked by source review rather than this probe.
+The model starts when one bundled script is preparing its test. `resolveRunner` limits a run with a custom command to one worker. The model explores cancellation before or after the test starts, killing the runner's Unix process group, test completion, script exit, and `runCustomExec` return. The real probe invokes `runCustomExec` directly and checks the source and overlay while the child is running, then checks the source again after the executor returns. It releases the fake test only in the normal case; cancellation or timeout can kill it before it reports completion. Worker admission, cancellation before execution, and runner selection are checked by source review rather than this probe.
 
-The model assumes the script creates the intended overlay and that the test and its descendants do not themselves write the source. It does not cover arbitrary third-party `--exec` programs, multiple mutations or runs, path quoting, or process crashes outside this path. The model allows `Wait` to return before a descendant exits; real output pipes can delay it. No liveness claim is made.
+The model assumes the script creates the intended overlay, the test stays in the runner's process group, and no descendants write the source themselves. It does not cover arbitrary third-party `--exec` programs, descendants outside the process group, non-Unix cancellation, multiple mutations or runs, path quoting, or process crashes outside this path. It abstracts output pipe handling and makes no liveness claim.

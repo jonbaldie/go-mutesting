@@ -7,9 +7,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"strconv"
-	"strings"
-	"syscall"
 	"testing"
 	"time"
 
@@ -46,7 +43,6 @@ func probeCustomExec(t *testing.T, root, script, scenario string) {
 	release := filepath.Join(dir, "release")
 	finished := filepath.Join(dir, "finished")
 	overlayFile := filepath.Join(dir, "overlay.json")
-	shellPID := filepath.Join(dir, "shell-pid")
 	fakeGo := "#!/bin/sh\n" +
 		"found=\nwhile [ $# -gt 0 ]; do\n" +
 		"  if [ \"$1\" = -overlay ]; then\n" +
@@ -64,7 +60,6 @@ func probeCustomExec(t *testing.T, root, script, scenario string) {
 	t.Setenv("MUTAGO_PROBE_RELEASE", release)
 	t.Setenv("MUTAGO_PROBE_FINISHED", finished)
 	t.Setenv("MUTAGO_PROBE_OVERLAY", overlayFile)
-	t.Setenv("MUTAGO_PROBE_SHELL_PID", shellPID)
 	t.Cleanup(func() { _ = os.WriteFile(release, nil, 0600) })
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -77,7 +72,7 @@ func probeCustomExec(t *testing.T, root, script, scenario string) {
 	stdout, stderr := synchronizedWriters(io.Discard, io.Discard)
 	job := execJob{
 		ctx: ctx, opts: opts, pkg: types.NewPackage("sample", "sample"),
-		runner: runnerPolicy{command: []string{"bash", "-c", `echo "$$" > "$MUTAGO_PROBE_SHELL_PID"; exec bash "$1"`, "probe", filepath.Join(root, "scripts", "exec", script)}},
+		runner: runnerPolicy{command: []string{"bash", filepath.Join(root, "scripts", "exec", script)}},
 		out:    jobOutput{stdout: stdout, stderr: stderr},
 		source: mutationSource{originalFile: original, mutationFile: mutant},
 	}
@@ -109,17 +104,13 @@ func probeCustomExec(t *testing.T, root, script, scenario string) {
 		}
 	}
 
-	if scenario == "cancel" {
+	switch scenario {
+	case "cancel":
 		cancel()
-	}
-	if scenario != "normal" {
-		// Go may wait for the test child to close inherited pipes. Wait for the
-		// script to be reaped, then release the child; cap the wait so a fixed
-		// implementation that waits for its child can still complete the probe.
-		waitForScriptExit(t, shellPID)
-	}
-	if err := os.WriteFile(release, nil, 0600); err != nil {
-		t.Fatal(err)
+	case "normal":
+		if err := os.WriteFile(release, nil, 0600); err != nil {
+			t.Fatal(err)
+		}
 	}
 	var code int
 	select {
@@ -130,13 +121,12 @@ func probeCustomExec(t *testing.T, root, script, scenario string) {
 	if scenario != "normal" && code != 3 {
 		t.Errorf("%s exec returned %d; want tool error 3", scenario, code)
 	}
-	if scenario == "normal" && code != 1 {
-		t.Errorf("passing fake go test returned %d; want escaped 1", code)
+	if scenario == "normal" {
+		if code != 1 {
+			t.Errorf("passing fake go test returned %d; want escaped 1", code)
+		}
+		waitForProbeFile(t, finished)
 	}
-	if err := os.WriteFile(release, nil, 0600); err != nil {
-		t.Fatal(err)
-	}
-	waitForProbeFile(t, finished)
 	assertProbeFile(t, original, want, "source changed after "+scenario)
 }
 
@@ -150,26 +140,6 @@ func waitForProbeFile(t *testing.T, path string) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	t.Fatalf("timed out waiting for %s", filepath.Base(path))
-}
-
-func waitForScriptExit(t *testing.T, path string) {
-	t.Helper()
-	waitForProbeFile(t, path)
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	pid, err := strconv.Atoi(strings.TrimSpace(string(data)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	deadline := time.Now().Add(3 * time.Second)
-	for time.Now().Before(deadline) {
-		if err := syscall.Kill(pid, 0); err == syscall.ESRCH {
-			return
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
 }
 
 func assertProbeFile(t *testing.T, path string, want []byte, context string) {

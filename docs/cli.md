@@ -10,6 +10,8 @@ go-mutesting [flags] <pkg|file|dir> ...
 
 Targets can be Go source files, directories, or import paths. The `...` wildcard searches recursively. Test files (`_test.go`) are excluded automatically.
 
+As with `go list`, a recursive directory pattern such as `./...` stops at any subdirectory that has its own `go.mod`, even if `go.work` lists that module. To mutate a workspace module as well, name it: `go-mutesting ./... ./tools/...`. In a repository with a `go.work` file but no root `go.mod`, name each module, because `./...` matches nothing.
+
 You can run go-mutesting from outside the targets' module, such as from a parent directory or from another module. It runs `go` in the targets' module, so the result matches a run from inside it. Targets that span more than one module, or are not in a module, are a tool error (exit 3); run go-mutesting once per module. This check is skipped when a `go.work` workspace is in use, and when a custom `--exec` runs the tests.
 
 ## Core flags
@@ -17,7 +19,7 @@ You can run go-mutesting from outside the targets' module, such as from a parent
 | Flag | Default | Description |
 | :--- | :------ | :---------- |
 | `--exec` | (built-in) | Custom exec command for testing each mutation; limited to one worker. Empty/whitespace-only commands use the built-in runner. |
-| `--exec-timeout` | `10` | Seconds to wait before killing the test process |
+| `--exec-timeout` | `10` | Seconds to wait before killing the test process. On Unix, this also kills a custom runner's process group. Output pipes may take up to one more second to close. |
 | `--timeout-coefficient` | `0` (disabled) | Scale per-mutation timeout as a multiple of an uncached baseline test-suite run (e.g. `3` = 3× the clean run). The clean pre-flight/coverage run uses a generous cap so a suite slower than `--exec-timeout` can still be measured. Overrides `--exec-timeout` when set for the built-in runner. With `--exec`, warns and is ignored; the script keeps `--exec-timeout`. |
 | `--workers` | all CPUs | Number of parallel mutation workers |
 | `--config` | — | Path to YAML config file |
@@ -82,7 +84,7 @@ Mutant test runs also pass `-failfast`. One failing test is enough to kill a mut
 
 `--per-test` builds its map the same way. Listing packages and tests gets only your build flags (`-tags`, `-race`, `-gcflags`, `-ldflags`, `-mod`, and so on), so tests behind a build tag are mapped. The coverage test binary is compiled with all of your flags, and each test runs with your runner flags (`-short`, `-count`, `-v`, ...) in `-test.*` form. Flags may be written `-name`, `--name`, or `-name=value`.
 
-If a generated mutant does not compile, it is skipped rather than counted as killed by a test. A test binary killed by a signal (`signal: killed` from `go test`, exit 1) is an error, not a kill or an escape. `--debug` still prints that output so the crash can be diagnosed. A genuine test failure is still a kill, and `[build failed]` or `[setup failed]` is still a skip.
+A reported test failure counts as a kill, even when its diagnostic mentions `signal: killed`. If `go test` exits 1 and prints `signal: killed` without a reported test failure, the mutant counts as an error. Use `--debug` to see the test output. A package build or setup failure still counts as a skip.
 
 ## Filtering
 

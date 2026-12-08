@@ -129,6 +129,8 @@ go-mutesting --help
 
 The targets of the mutation testing can be defined as arguments to the binary. Every target can be either a Go source file, a directory or a package. Directories and packages can also include the `...` wildcard pattern which will search recursively for Go source files. Test source files with the suffix `_test` are excluded, since this would interfere with the testing process most of the time.
 
+As with `go list`, a recursive directory pattern such as `./...` stops at any subdirectory that has its own `go.mod`, even if `go.work` lists that module. To mutate a workspace module as well, name it: `go-mutesting ./... ./tools/...`. In a repository with a `go.work` file but no root `go.mod`, name each module, because `./...` matches nothing.
+
 The following example gathers all Go files from the given targets and generates mutations with all available mutators.
 
 ```bash
@@ -189,7 +191,7 @@ The output shows eight mutations. Six were killed (tests detected the mutation â
 
 The summary shows the **mutation score** (MSI): killed / total. For the example above, 6/8 = 75.00%. A score of 100% means every mutation was caught.
 
-Skipped and errored mutants count toward the total but not as kills. A test binary killed by a signal is an error, not a kill. Covered-code MSI uses the same calculation after excluding not-covered mutants.
+Skipped and errored mutants count toward the total but not as kills. A test binary killed by a signal without a reported test failure counts as an error. Covered-code MSI uses the same calculation after excluding not-covered mutants.
 
 ### <a name="black-list-false-positives"></a>Blacklist false positives
 
@@ -558,7 +560,7 @@ A command must exit with an appropriate exit code.
 | 2         | The mutation was skipped, since there are other problems e.g. compilation errors.                             |
 | >2        | The mutation produced an unknown exit code which might be a flaw in the exec command.                         |
 
-Note that `go test` exits with `1` both for a failing test and for a build failure, so the exit code alone cannot distinguish a killed mutant from one that never compiled. Check the output for `[build failed]` or `[setup failed]` and report exit code 2 in that case, as the shipped scripts do. Otherwise uncompilable mutants are counted as kills and inflate the mutation score. A test binary that dies with `signal: killed` also makes `go test` exit 1; that is an execution error, not a killed mutant, and `--debug` still prints that output.
+Note that `go test` exits with `1` both for a failing test and for a build failure, so the exit code alone cannot distinguish a killed mutant from one that never compiled. Check the output for `[build failed]` or `[setup failed]` and report exit code 2 in that case, as the shipped scripts do. Otherwise uncompilable mutants are counted as kills and inflate the mutation score. A test binary that dies with `signal: killed` and no reported test failure also makes `go test` exit 1; that is an execution error, not a killed mutant, and `--debug` still prints that output. A reported test failure is still a kill even when its diagnostic mentions `signal: killed`.
 
 Examples for exec commands can be found in the [scripts](/scripts/exec) directory.
 

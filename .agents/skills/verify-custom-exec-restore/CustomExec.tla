@@ -27,12 +27,13 @@ CancelContext ==
   /\ contextState' = "cancelled"
   /\ UNCHANGED <<shell, testProcess, source, overlay, engine>>
 
-\* exec.CommandContext kills the script; its test child can outlive it.
-KillScript ==
+\* On Unix the script and its test share the runner's process group.
+KillRunnerGroup ==
   /\ contextState = "cancelled"
   /\ shell \in {"preparing", "testing", "testDone"}
   /\ shell' = "killed"
-  /\ UNCHANGED <<testProcess, contextState, source, overlay, engine>>
+  /\ testProcess' = IF testProcess = "running" THEN "killed" ELSE testProcess
+  /\ UNCHANGED <<contextState, source, overlay, engine>>
 
 FinishTest ==
   /\ testProcess = "running"
@@ -45,7 +46,6 @@ ExitScript ==
   /\ shell' = "exited"
   /\ UNCHANGED <<testProcess, contextState, source, overlay, engine>>
 
-\* Wait may return while a descendant is still running.
 ReturnFromExec ==
   /\ engine = "waiting" /\ shell \in {"exited", "killed"}
   /\ engine' = "returned"
@@ -53,7 +53,7 @@ ReturnFromExec ==
 
 Done == /\ engine = "returned" /\ UNCHANGED vars
 
-Next == StartTest \/ CancelContext \/ KillScript \/ FinishTest \/
+Next == StartTest \/ CancelContext \/ KillRunnerGroup \/ FinishTest \/
         ExitScript \/ ReturnFromExec \/ Done
 Spec == Init /\ [][Next]_vars
 
