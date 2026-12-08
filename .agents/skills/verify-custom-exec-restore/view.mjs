@@ -18,7 +18,7 @@ export function step(action) {
   return {
     StartTest: "the script starts the test with the mutant overlay",
     CancelContext: "the context is cancelled or times out",
-    KillScript: "Go kills the custom script",
+    KillRunnerGroup: "Go kills the runner's process group",
     FinishTest: "the test command finishes",
     ExitScript: "the script exits",
     ReturnFromExec: "the engine returns from the custom exec",
