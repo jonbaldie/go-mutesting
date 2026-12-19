@@ -3,10 +3,12 @@ package engine
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"go/types"
 	"io"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 	"time"
 
@@ -43,14 +45,18 @@ func probeCustomExec(t *testing.T, root, script, scenario string) {
 	release := filepath.Join(dir, "release")
 	finished := filepath.Join(dir, "finished")
 	overlayFile := filepath.Join(dir, "overlay.json")
-	fakeGo := "#!/bin/sh\n" +
+	if err := syscall.Mkfifo(release, 0600); err != nil {
+		t.Fatal(err)
+	}
+	fakeGo := "#!/bin/bash\n" +
 		"found=\nwhile [ $# -gt 0 ]; do\n" +
 		"  if [ \"$1\" = -overlay ]; then\n" +
 		"    shift; cat \"$1\" > \"$MUTAGO_PROBE_OVERLAY\" || exit 3; found=yes; break\n" +
 		"  fi\n  shift\ndone\n" +
 		"[ \"$found\" = yes ] || exit 3\n" +
+		"exec 3<>\"$MUTAGO_PROBE_RELEASE\" || exit 3\n" +
 		": > \"$MUTAGO_PROBE_STARTED\"\n" +
-		"while [ ! -e \"$MUTAGO_PROBE_RELEASE\" ]; do sleep 0.02; done\n" +
+		"read -r -t 15 <&3 || exit 3\n" +
 		": > \"$MUTAGO_PROBE_FINISHED\"\n"
 	if err := os.WriteFile(filepath.Join(dir, "go"), []byte(fakeGo), 0700); err != nil {
 		t.Fatal(err)
@@ -60,7 +66,6 @@ func probeCustomExec(t *testing.T, root, script, scenario string) {
 	t.Setenv("MUTAGO_PROBE_RELEASE", release)
 	t.Setenv("MUTAGO_PROBE_FINISHED", finished)
 	t.Setenv("MUTAGO_PROBE_OVERLAY", overlayFile)
-	t.Cleanup(func() { _ = os.WriteFile(release, nil, 0600) })
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -108,7 +113,12 @@ func probeCustomExec(t *testing.T, root, script, scenario string) {
 	case "cancel":
 		cancel()
 	case "normal":
-		if err := os.WriteFile(release, nil, 0600); err != nil {
+		writer, err := os.OpenFile(release, os.O_WRONLY|syscall.O_NONBLOCK, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer writer.Close()
+		if _, err := writer.WriteString("finish\n"); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -121,11 +131,16 @@ func probeCustomExec(t *testing.T, root, script, scenario string) {
 	if scenario != "normal" && code != 3 {
 		t.Errorf("%s exec returned %d; want tool error 3", scenario, code)
 	}
+	if scenario == "normal" && code != 1 {
+		t.Errorf("passing fake go test returned %d; want escaped 1", code)
+	}
 	if scenario == "normal" {
-		if code != 1 {
-			t.Errorf("passing fake go test returned %d; want escaped 1", code)
-		}
 		waitForProbeFile(t, finished)
+	} else {
+		waitForChildExit(t, release)
+		if _, err := os.Stat(finished); !os.IsNotExist(err) {
+			t.Errorf("test completed after %s, stat error: %v", scenario, err)
+		}
 	}
 	assertProbeFile(t, original, want, "source changed after "+scenario)
 }
@@ -140,6 +155,23 @@ func waitForProbeFile(t *testing.T, path string) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	t.Fatalf("timed out waiting for %s", filepath.Base(path))
+}
+
+func waitForChildExit(t *testing.T, release string) {
+	t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		writer, err := os.OpenFile(release, os.O_WRONLY|syscall.O_NONBLOCK, 0)
+		if errors.Is(err, syscall.ENXIO) {
+			return
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		writer.Close()
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("test child still holds the release pipe after cancellation")
 }
 
 func assertProbeFile(t *testing.T, path string, want []byte, context string) {

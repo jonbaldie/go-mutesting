@@ -300,7 +300,7 @@ When `--coverage` is enabled, a failed clean coverage run stops go-mutesting wit
 
 ### <a name="git-diff"></a>Git diff filtering (CI mode)
 
-`--git-diff-lines` limits mutation to lines changed since a given git ref. The comparison is made against the **merge-base** of that ref and your current branch, so it mutates exactly the lines a pull request shows — even when your branch is behind the target. Commits that landed on the target branch after you branched off are not attributed to your work. Combine it with `--ignore-msi-with-no-mutations` so the gate passes cleanly on PRs that touch no mutable code.
+`--git-diff-lines` limits mutation to lines changed since a given git ref. If you omit `--git-diff-base`, go-mutesting uses the remote-tracking ref named by `origin/HEAD` (for example, `origin/main`), falling back to `master` if that symbolic ref cannot be resolved. The comparison is made against the **merge-base** of that ref and your current branch, so it mutates exactly the lines a pull request shows — even when your branch is behind the target. Commits that landed on the target branch after you branched off are not attributed to your work. Combine it with `--ignore-msi-with-no-mutations` so the gate passes cleanly on PRs that touch no mutable code.
 
 ```bash
 go-mutesting \
@@ -865,6 +865,37 @@ The main active alternative is [gremlins](https://github.com/singerdmx/gremlins)
 If you want the smallest possible tool to run locally and see which mutants survive, gremlins is a reasonable choice. If you want to enforce mutation score thresholds in CI, track accepted escapes in a baseline, or pipe results to an LLM for test suggestions, this tool is the better fit.
 
 ## Development checks
+
+### Run the tests in Docker
+
+Start in the repository root with Docker BuildKit enabled and internet access.
+The build runs the Python tests to cache the modules they use. The image
+includes the source, the `go-mutesting` binary, and the development tools.
+
+```bash
+docker build -f dev.Dockerfile -t go-mutesting-dev .
+docker run --rm --cpus=2 --memory=2g go-mutesting-dev
+docker run --rm --cpus=2 --memory=2g go-mutesting-dev make lint
+docker run --rm --cpus=2 --memory=2g go-mutesting-dev ./scripts/ci/toolchain-compat.sh
+```
+
+The default command runs `go test ./...`. The last command runs mutation tests
+on a small Go package. For the full mutation gate without Git history, run
+`./scripts/check-change.sh --full` in the image.
+
+### Work on a checkout
+
+To test local edits without rebuilding the image, mount a standalone clone.
+Git hooks and changed-line checks need the clone's `.git` directory and history.
+
+```bash
+docker run --rm -it --cpus=2 --memory=2g -v "$PWD:/workspace" go-mutesting-dev bash
+```
+
+Inside the shell, run `make test` for the race detector or
+`make test ./internal/parser` for one package. Run `make install` to refresh
+the installed binary after edits. Without Docker, install Go, a C compiler,
+Git, Bash, GNU diff and Make, then run `make install-tools` for the hook tools.
 
 After building and testing, stage new Go files and run the local self-mutation gate:
 

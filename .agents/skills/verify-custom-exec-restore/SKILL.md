@@ -25,7 +25,7 @@ The source-preservation model was last matched at the sync point below. Recheck 
 From the repo root, inspect changes since the sync commit, including uncommitted changes:
 
 ```sh
-baseline=8df20e1d4be438203689f540acf6138d7d8fb89c
+baseline=f77af4068bedfdacfb5dacc05bad2c2d0faf6d95
 git diff "$baseline" -- internal/engine/engine.go internal/engine/runnerproc.go internal/engine/procgroup_unix.go internal/engine/mode.go internal/engine/runner.go cmd/go-mutesting/main.go scripts/exec/test-mutated-package.sh scripts/exec/test-current-directory.sh scripts/exec/overlay.sh
 ```
 
@@ -41,7 +41,7 @@ From the repo root run:
 
 On macOS or Linux, it needs Go, Java, Python 3 and Bash. The first run also needs `curl` and network access to download the SHA-256-pinned TLC 1.7.4 jar; `MUTAGO_TLC_JAR` may point to the same jar. It runs the normal-completion model, the cancellation model, and a real-code probe in temporary directories. Exit 0 means all three passed, 1 means at least one check failed, and 2 means the jar checksum was wrong; other setup failures also stop the command. The probe uses a Go test overlay to compile `probe_test.go` into the real engine package and replaces `go test` with a controlled child process. It never targets a user's source file.
 
-Read **every model result** with the pstack `/statechart` skill: use `CustomExec.tla`, the configuration being checked, and `view.mjs`. Read its path for an invariant failure or its chart for a pass. The model is an abstraction, not an automatic translation of Go or Bash; the real-code probe and the source comparison above are required even when TLC passes.
+Read both TLC results in the script output. Compare the actions in `CustomExec.tla` with `normal.cfg` for ordinary completion and `CustomExec.cfg` for cancellation. If TLC reports a violation, follow each state in its trace to the first change to `source`. The real-code probe and the source comparison above are required even when TLC passes.
 
 The normal and cancellation models should satisfy `SourcePreserved`; the real probes should pass for both scripts under normal completion, cancellation and timeout. The probes check that the test receives the mutant overlay and that the original remains unchanged while the test is running and after the executor returns.
 
@@ -49,6 +49,6 @@ For a failure, replay the path against the covered code and inspect the named pr
 
 ## Boundaries
 
-The model starts when one bundled script is preparing its test. `resolveRunner` limits a run with a custom command to one worker. The model explores cancellation before or after the test starts, killing the runner's Unix process group, test completion, script exit, and `runCustomExec` return. The real probe invokes `runCustomExec` directly and checks the source and overlay while the child is running, then checks the source again after the executor returns. It releases the fake test only in the normal case; cancellation or timeout can kill it before it reports completion. Worker admission, cancellation before execution, and runner selection are checked by source review rather than this probe.
+The model starts when one bundled script prepares its test. Cancellation can kill the script before the Unix process group receives its signal. The model allows the test to finish in that interval. The probe blocks the test child on a named pipe while it checks the source and overlay. Only the normal run releases the child. After cancellation or timeout, the probe checks that the child closed the pipe without completing its test. Review worker admission, cancellation before execution and the single-worker limit in `resolveRunner` separately.
 
 The model assumes the script creates the intended overlay, the test stays in the runner's process group, and no descendants write the source themselves. It does not cover arbitrary third-party `--exec` programs, descendants outside the process group, non-Unix cancellation, multiple mutations or runs, path quoting, or process crashes outside this path. It abstracts output pipe handling and makes no liveness claim.
