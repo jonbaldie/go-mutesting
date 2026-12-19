@@ -1,0 +1,7 @@
+Error: Invariant SourcePreserved is violated.
+    scope_test.go:26: source changed while the test was running: file="package sample\nvar n = 2\n"
+    scope_test.go:26: source changed after normal: file="package sample\nvar n = 2\n"
+    scope_test.go:26: source changed while the test was running: file="package sample\nvar n = 2\n"
+    scope_test.go:26: source changed after cancel: file="package sample\nvar n = 2\n"
+    scope_test.go:26: source changed while the test was running: file="package sample\nvar n = 2\n"
+    scope_test.go:26: source changed after timeout: file="package sample\nvar n = 2\n"

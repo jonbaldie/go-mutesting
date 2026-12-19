@@ -1,0 +1,44 @@
+go version go1.26.12 linux/arm64
+all modules verified
+example/example.go:
+	arithmetic/assign_invert: 3
+	arithmetic/assignment: 3
+	arithmetic/base: 3
+	branch/case: 3
+	branch/else: 1
+	branch/if: 4
+	conditional/bool-literal: 1
+	conditional/negated: 6
+	expression/comparison: 4
+	loop/condition: 1
+	numbers/decrementer: 16
+	numbers/incrementer: 16
+	statement/remove: 9
+	statement/return: 3
+
+Per-mutator totals across all files:
+  arithmetic/assign_invert                 3
+  arithmetic/assignment                    3
+  arithmetic/base                          3
+  branch/case                              3
+  branch/else                              1
+  branch/if                                4
+  conditional/bool-literal                 1
+  conditional/negated                      6
+  expression/comparison                    4
+  loop/condition                           1
+  numbers/decrementer                      16
+  numbers/incrementer                      16
+  statement/remove                         9
+  statement/return                         3
+
+Total: 73 mutation(s) would be generated. No files written, no tests run.
+Note: this count uses the same scope as a real run (changed lines, blacklist, duplicate edits, and --run-mutant-id). It does not apply coverage.
+./scripts/ci/gofmt.sh
+gofmt:
+go vet ./...
+gocyclo -over 15 .
+messgo . text go,codesize --ignore-tests --exclude testdata,example,docs
+ok  	github.com/jonbaldie/go-mutesting/v2/cmd/go-mutesting	0.127s
+ok  	github.com/jonbaldie/go-mutesting/v2/internal/importing	0.002s
+ok  	github.com/jonbaldie/go-mutesting/v2/internal/engine	0.050s

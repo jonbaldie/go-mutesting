@@ -1,0 +1,35 @@
+ok  	github.com/jonbaldie/go-mutesting/v2	0.002s
+ok  	github.com/jonbaldie/go-mutesting/v2/astutil	0.182s
+ok  	github.com/jonbaldie/go-mutesting/v2/cmd/go-mutesting	169.996s
+ok  	github.com/jonbaldie/go-mutesting/v2/example	0.001s
+ok  	github.com/jonbaldie/go-mutesting/v2/example/sub	0.001s
+ok  	github.com/jonbaldie/go-mutesting/v2/internal/annotation	0.006s
+ok  	github.com/jonbaldie/go-mutesting/v2/internal/baseline	0.002s
+ok  	github.com/jonbaldie/go-mutesting/v2/internal/console	0.001s
+ok  	github.com/jonbaldie/go-mutesting/v2/internal/coverage	3.869s
+ok  	github.com/jonbaldie/go-mutesting/v2/internal/engine	11.185s
+ok  	github.com/jonbaldie/go-mutesting/v2/internal/filter	0.002s
+ok  	github.com/jonbaldie/go-mutesting/v2/internal/gitdiff	0.071s
+ok  	github.com/jonbaldie/go-mutesting/v2/internal/importing	0.209s
+ok  	github.com/jonbaldie/go-mutesting/v2/internal/importing/cgofixture	0.001s
+ok  	github.com/jonbaldie/go-mutesting/v2/internal/importing/filepathfixtures	0.001s [no tests to run]
+?   	github.com/jonbaldie/go-mutesting/v2/internal/importing/filepathfixtures/secondfixturespackage	[no test files]
+ok  	github.com/jonbaldie/go-mutesting/v2/internal/models	0.001s
+ok  	github.com/jonbaldie/go-mutesting/v2/internal/parser	0.117s
+ok  	github.com/jonbaldie/go-mutesting/v2/internal/reportmaker	0.002s
+ok  	github.com/jonbaldie/go-mutesting/v2/internal/sourcepath	0.001s
+?   	github.com/jonbaldie/go-mutesting/v2/internal/version	[no test files]
+ok  	github.com/jonbaldie/go-mutesting/v2/mutator	0.001s
+ok  	github.com/jonbaldie/go-mutesting/v2/mutator/arithmetic	0.031s
+ok  	github.com/jonbaldie/go-mutesting/v2/mutator/branch	0.100s
+ok  	github.com/jonbaldie/go-mutesting/v2/mutator/composite	0.064s
+ok  	github.com/jonbaldie/go-mutesting/v2/mutator/concurrency	0.027s
+ok  	github.com/jonbaldie/go-mutesting/v2/mutator/conditional	0.028s
+ok  	github.com/jonbaldie/go-mutesting/v2/mutator/expression	0.074s
+ok  	github.com/jonbaldie/go-mutesting/v2/mutator/loop	0.070s
+ok  	github.com/jonbaldie/go-mutesting/v2/mutator/numbers	0.030s
+ok  	github.com/jonbaldie/go-mutesting/v2/mutator/select	0.044s
+ok  	github.com/jonbaldie/go-mutesting/v2/mutator/statement	0.267s
+ok  	github.com/jonbaldie/go-mutesting/v2/scripts	57.744s
+ok  	github.com/jonbaldie/go-mutesting/v2/scripts/exec	3.175s
+?   	github.com/jonbaldie/go-mutesting/v2/test	[no test files]

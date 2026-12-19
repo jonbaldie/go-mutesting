@@ -1,0 +1,4 @@
+--- FAIL: TestMainGitDiffDefaultUsesOriginHead (0.26s)
+--- FAIL: TestMainGitDiffDefaultWorksWithoutLocalBaseBranch (0.12s)
+--- FAIL: TestShouldSkipFileBackslashExcludesDir (0.00s)
+/go/pkg/mod/github.com/zimmski/osutil@v1.7.1/capture_linux.go:136:19: undefined: syscall.Dup2

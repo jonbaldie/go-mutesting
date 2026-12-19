@@ -1,0 +1,21 @@
+DIFF  dev.Dockerfile
+DIFF  Makefile
+DIFF  go.mod
+DIFF  go.sum
+DIFF  internal/engine/mode_test.go
+DIFF  internal/importing/filepath.go
+DIFF  internal/importing/filepath_test.go
+DIFF  .dockerignore
+DIFF  .github/workflows/toolchain.yml
+DIFF  .agents/skills/verify-custom-exec-restore/CustomExec.tla
+MATCH .agents/skills/verify-custom-exec-restore/normal.cfg
+MATCH .agents/skills/verify-custom-exec-restore/CustomExec.cfg
+DIFF  .agents/skills/verify-custom-exec-restore/view.mjs
+DIFF  .agents/skills/verify-custom-exec-restore/probe_test.go
+DIFF  detectDefaultBranch
+DIFF  writeOriginalFile
+DIFF  processFile
+DIFF  TestMainGitDiffDefaultUsesOriginHead
+DIFF  TestMainGitDiffDefaultWorksWithoutLocalBaseBranch
+DIFF  TestMainGitDiffDefaultFallsBackToMaster
+2 of 20 matched
