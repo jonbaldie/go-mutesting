@@ -2,3 +2,4 @@
 .worktrees/
 engine.test
 report.json
+/go-mutesting
