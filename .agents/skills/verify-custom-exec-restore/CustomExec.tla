@@ -27,10 +27,16 @@ CancelContext ==
   /\ contextState' = "cancelled"
   /\ UNCHANGED <<shell, testProcess, source, overlay, engine>>
 
-\* On Unix the script and its test share the runner's process group.
-KillRunnerGroup ==
+\* CommandContext can kill the script before the group receives SIGKILL.
+KillScript ==
   /\ contextState = "cancelled"
   /\ shell \in {"preparing", "testing", "testDone"}
+  /\ shell' = "killed"
+  /\ UNCHANGED <<testProcess, contextState, source, overlay, engine>>
+
+KillGroup ==
+  /\ contextState = "cancelled"
+  /\ shell \in {"preparing", "testing", "testDone"} \/ testProcess = "running"
   /\ shell' = "killed"
   /\ testProcess' = IF testProcess = "running" THEN "killed" ELSE testProcess
   /\ UNCHANGED <<contextState, source, overlay, engine>>
@@ -53,7 +59,7 @@ ReturnFromExec ==
 
 Done == /\ engine = "returned" /\ UNCHANGED vars
 
-Next == StartTest \/ CancelContext \/ KillRunnerGroup \/ FinishTest \/
+Next == StartTest \/ CancelContext \/ KillScript \/ KillGroup \/ FinishTest \/
         ExitScript \/ ReturnFromExec \/ Done
 Spec == Init /\ [][Next]_vars
 
