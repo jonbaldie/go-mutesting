@@ -6,17 +6,28 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/). This pr
 
 ## [Unreleased]
 
+## [v2.10.49] (2026-12-26)
+
+Ports quality-gates/mutago v2.10.47.
+
 ### Fixed
 - Build with cgo on Linux ARM64. Saved originals retain the source bytes and file permissions.
 - Use the remote branch named by `origin/HEAD` for `--git-diff-lines` even when the local branch is stale or missing.
 - Match `exclude_dirs` with either path separator and group files by their native directory on Windows.
+
+### Changed
+- Speed up `statement/remove` by keeping the AST identifier index sorted and using binary search to check covered ranges.
+- Bundle the CLI and development tools in `dev.Dockerfile`. Run tests and lint from a standalone checkout or a source archive.
+- Build the Git hook tools in a separate stage to keep their build caches out of the development image.
+
+## [v2.10.48] (2026-12-08)
+
+### Fixed
 - Count a mutant as killed when `go test` reports a failing test whose diagnostic includes `signal: killed`. A test binary killed without a reported test failure still counts as an error.
 - Stop recursive directory patterns such as `./...` at nested Go modules, as `go list` does, so an unrelated nested module no longer aborts the run with a package load error.
 - Custom `--exec` runs no longer wait indefinitely after `--exec-timeout` when descendants hold stdout or stderr open. On Unix, go-mutesting also kills descendants in the runner's process group.
 
 ### Changed
-- Bundle the CLI and development tools in `dev.Dockerfile`. Run tests and lint from a standalone checkout or a source archive.
-- Build the Git hook tools in a separate stage to keep their build caches out of the development image.
 - `./...` no longer mutates nested modules listed in `go.work`; name them as extra targets (`./... ./tools/...`). In a repository with `go.work` but no root `go.mod`, `./...` now exits 3 with no source files, so name each module.
 
 ## [v2.10.47] (2026-12-05)
@@ -897,7 +908,9 @@ Replicates quality-gates/mutago v2.10.7 through v2.10.15 (lockstep catch-up from
 [v2.10.19]: https://github.com/jonbaldie/go-mutesting/compare/v2.10.18...v2.10.19
 [v2.10.20]: https://github.com/jonbaldie/go-mutesting/compare/v2.10.19...v2.10.20
 [v2.10.21]: https://github.com/jonbaldie/go-mutesting/compare/v2.10.20...v2.10.21
-[Unreleased]: https://github.com/jonbaldie/go-mutesting/compare/v2.10.47...HEAD
+[Unreleased]: https://github.com/jonbaldie/go-mutesting/compare/v2.10.49...HEAD
+[v2.10.49]: https://github.com/jonbaldie/go-mutesting/compare/v2.10.48...v2.10.49
+[v2.10.48]: https://github.com/jonbaldie/go-mutesting/compare/v2.10.47...v2.10.48
 [v2.10.47]: https://github.com/jonbaldie/go-mutesting/compare/v2.10.46...v2.10.47
 [v2.10.46]: https://github.com/jonbaldie/go-mutesting/compare/v2.10.45...v2.10.46
 [v2.10.45]: https://github.com/jonbaldie/go-mutesting/compare/v2.10.44...v2.10.45
