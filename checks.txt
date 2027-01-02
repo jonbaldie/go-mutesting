@@ -1,0 +1,103 @@
+Base cbc6fae | staged tree 484907071d0535082fa7a237dee3c6f5b95e059c
+Go 1.26.12, darwin/arm64, GOMAXPROCS=1
+git diff --cached --check and verification reference check passed.
+ineffassign on both touched packages: PASS
+Pre-commit: full suite with a 30-minute Go test package budget. No test omitted.
+Mutation gate: one worker, 120-second execution timeout. Engine excluded by the repository script.
+Then model checks, broken implementation probes, CLI smoke and layout comparisons.
+
+Verify port tests
+ok  	github.com/jonbaldie/go-mutesting/v2/cmd/go-mutesting	5.428s
+== license file ==
+ok
+== gofmt -s ==
+ok
+== go vet ./... ==
+ok
+== go build ./... ==
+ok
+== gocyclo -over 15 ==
+ok
+== ineffassign ==
+== messgo ==
+ok
+== go test ./... ==
+ok  	github.com/jonbaldie/go-mutesting/v2/example/sub	0.356s
+ok  	github.com/jonbaldie/go-mutesting/v2	0.350s
+ok  	github.com/jonbaldie/go-mutesting/v2/astutil	1.605s
+ok  	github.com/jonbaldie/go-mutesting/v2/cmd/go-mutesting	627.071s
+ok  	github.com/jonbaldie/go-mutesting/v2/example	0.216s
+ok  	github.com/jonbaldie/go-mutesting/v2/internal/annotation	0.388s
+ok  	github.com/jonbaldie/go-mutesting/v2/internal/baseline	0.340s
+ok  	github.com/jonbaldie/go-mutesting/v2/internal/console	0.306s
+ok  	github.com/jonbaldie/go-mutesting/v2/internal/coverage	44.406s
+ok  	github.com/jonbaldie/go-mutesting/v2/internal/engine	65.259s
+ok  	github.com/jonbaldie/go-mutesting/v2/internal/filter	0.328s
+ok  	github.com/jonbaldie/go-mutesting/v2/internal/gitdiff	2.108s
+ok  	github.com/jonbaldie/go-mutesting/v2/internal/importing	1.291s
+ok  	github.com/jonbaldie/go-mutesting/v2/internal/importing/cgofixture	0.306s
+ok  	github.com/jonbaldie/go-mutesting/v2/internal/importing/filepathfixtures	0.326s [no tests to run]
+?   	github.com/jonbaldie/go-mutesting/v2/internal/importing/filepathfixtures/secondfixturespackage	[no test files]
+ok  	github.com/jonbaldie/go-mutesting/v2/internal/models	0.332s
+ok  	github.com/jonbaldie/go-mutesting/v2/internal/parser	1.756s
+ok  	github.com/jonbaldie/go-mutesting/v2/internal/reportmaker	0.414s
+ok  	github.com/jonbaldie/go-mutesting/v2/internal/sourcepath	0.365s
+?   	github.com/jonbaldie/go-mutesting/v2/internal/version	[no test files]
+ok  	github.com/jonbaldie/go-mutesting/v2/mutator	0.318s
+ok  	github.com/jonbaldie/go-mutesting/v2/mutator/arithmetic	0.594s
+ok  	github.com/jonbaldie/go-mutesting/v2/mutator/branch	0.984s
+ok  	github.com/jonbaldie/go-mutesting/v2/mutator/composite	0.905s
+ok  	github.com/jonbaldie/go-mutesting/v2/mutator/concurrency	0.484s
+ok  	github.com/jonbaldie/go-mutesting/v2/mutator/conditional	0.518s
+ok  	github.com/jonbaldie/go-mutesting/v2/mutator/expression	0.805s
+ok  	github.com/jonbaldie/go-mutesting/v2/mutator/loop	0.958s
+ok  	github.com/jonbaldie/go-mutesting/v2/mutator/numbers	0.625s
+ok  	github.com/jonbaldie/go-mutesting/v2/mutator/select	0.711s
+ok  	github.com/jonbaldie/go-mutesting/v2/mutator/statement	2.647s
+ok  	github.com/jonbaldie/go-mutesting/v2/scripts	61.476s
+ok  	github.com/jonbaldie/go-mutesting/v2/scripts/exec	35.598s
+?   	github.com/jonbaldie/go-mutesting/v2/test	[no test files]
+all pre-commit checks passed.
+The mutation score is 0.00% (0 killed, 0 escaped, 0 errored, 0 not covered, 0 skipped, 0 total)
+The covered-code mutation score is 0.00%
+Model checking completed. No error has been found.
+45 states generated, 11 distinct states found, 0 states left on queue.
+ok  	github.com/jonbaldie/go-mutesting/v2/internal/engine	1.313s
+Detected broken admission implementation
+Detected broken runner implementation
+ok  	github.com/jonbaldie/go-mutesting/v2/internal/engine	1.007s
+Model checking completed. No error has been found.
+2048 states generated, 2048 distinct states found, 0 states left on queue.
+Detected broken model BrokenScope
+Detected broken model BrokenSink
+Detected broken model BrokenOutcome
+ok  	github.com/jonbaldie/go-mutesting/v2/internal/engine	0.517s
+Detected broken scope precedence in code
+Detected broken sink precedence in code
+ok  	github.com/jonbaldie/go-mutesting/v2/internal/engine	0.483s
+Model checking completed. No error has been found.
+128 states generated, 96 distinct states found, 0 states left on queue.
+ok  	github.com/jonbaldie/go-mutesting/v2/internal/engine	0.428s
+Detected broken finalize
+ok  	github.com/jonbaldie/go-mutesting/v2/internal/engine	1.271s
+ok  	github.com/jonbaldie/go-mutesting/v2/internal/engine	0.340s
+Detected broken generate
+ok  	github.com/jonbaldie/go-mutesting/v2/internal/engine	0.325s
+Model checking completed. No error has been found.
+42 states generated, 34 distinct states found, 0 states left on queue.
+ok  	github.com/jonbaldie/go-mutesting/v2	0.367s
+ok  	github.com/jonbaldie/go-mutesting/v2	0.226s
+Smoke
+Total: 78 mutation(s) would be generated. No files written, no tests run.
+Cannot do a mutation testing summary since no exec command was executed.
+lf 12 c0ae2bb371e8f44ebd042cf7b06e80683f1d47b6fa77b927aa19b55e59401843 PASS
+crlf 12 d33324f948b450a6883a870e5abda1f44034a031d5e7fba9a94c6c8c68d7a63b PASS
+spaces-800 800 928c8612eb25eb531e1d179a52f8c6ddd95d52616351dd8c3909dc59b4bbd497 PASS
+spaces-800 selected 1 33afe52202497fe4198f7ba4fb8f1f37c82009ad65bd77e4a165037b61a1efe1 PASS
+mixed-800 800 f877f0df19b963ad6d2b30414bfd3f239ef83262de2107e56cfcaa61669d5193 PASS
+mixed-800 selected 1 67538e7eca7f1d73f3838c99566acaea88377b140e5a309d8b877476150b17fc PASS
+tabs-800 800 f877f0df19b963ad6d2b30414bfd3f239ef83262de2107e56cfcaa61669d5193 PASS
+tabs-800 selected 1 67538e7eca7f1d73f3838c99566acaea88377b140e5a309d8b877476150b17fc PASS
+repeated-800 800 ab14afc00704c6e512cca684a4399705870394574bc27d322e18b24ba4fa8304 PASS
+repeated-800 selected 1 bbf5bb3fe34bec82da01deea9b0b893eb7ed29737cdfc6cbb0aa0d72c2369c96 PASS
+PORT_OK
