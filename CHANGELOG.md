@@ -6,6 +6,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/). This pr
 
 ## [Unreleased]
 
+## [v2.10.50] (2027-01-02)
+
 ### Changed
 - Skip unused stable IDs in `--no-exec` runs and avoid comparing lines that cannot match when computing IDs for wide edits. Stable IDs, checksums, and generated source are unchanged (quality-gates/mutago#347).
 - Speed up mutant generation: resolve each file's repository-relative path once per run instead of evaluating symlinks for every mutant, and compute stable mutant IDs from only the lines an edit touches instead of copying and diffing the whole file per edit. Mutant IDs and checksums are unchanged.
@@ -912,7 +914,8 @@ Replicates quality-gates/mutago v2.10.7 through v2.10.15 (lockstep catch-up from
 [v2.10.19]: https://github.com/jonbaldie/go-mutesting/compare/v2.10.18...v2.10.19
 [v2.10.20]: https://github.com/jonbaldie/go-mutesting/compare/v2.10.19...v2.10.20
 [v2.10.21]: https://github.com/jonbaldie/go-mutesting/compare/v2.10.20...v2.10.21
-[Unreleased]: https://github.com/jonbaldie/go-mutesting/compare/v2.10.49...HEAD
+[Unreleased]: https://github.com/jonbaldie/go-mutesting/compare/v2.10.50...HEAD
+[v2.10.50]: https://github.com/jonbaldie/go-mutesting/compare/v2.10.49...v2.10.50
 [v2.10.49]: https://github.com/jonbaldie/go-mutesting/compare/v2.10.48...v2.10.49
 [v2.10.48]: https://github.com/jonbaldie/go-mutesting/compare/v2.10.47...v2.10.48
 [v2.10.47]: https://github.com/jonbaldie/go-mutesting/compare/v2.10.46...v2.10.47
